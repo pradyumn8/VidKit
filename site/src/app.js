@@ -1,5 +1,6 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
+import { icon, TOOL_ICONS } from './icons.js';
 
 // Where the ffmpeg cores live. Self-hosted by default; set these env vars to
 // load them from a CDN instead (see README).
@@ -300,12 +301,12 @@ const TOOLS = {
           <div class="field">
             <label class="label" for="opt-start">Start</label>
             <div class="time-input"><input id="opt-start" name="start" value="0:00.0" inputmode="decimal">
-            <button type="button" class="btn ghost" data-set="start" title="Use current player position">Set ⟵ player</button></div>
+            <button type="button" class="btn ghost" data-set="start" title="Use the current player position">${icon('crosshair')}Use player</button></div>
           </div>
           <div class="field">
             <label class="label" for="opt-end">End</label>
             <div class="time-input"><input id="opt-end" name="end" value="" inputmode="decimal">
-            <button type="button" class="btn ghost" data-set="end" title="Use current player position">Set ⟵ player</button></div>
+            <button type="button" class="btn ghost" data-set="end" title="Use the current player position">${icon('crosshair')}Use player</button></div>
           </div>
         </div>
         <label class="check"><input type="checkbox" name="exact"> Exact cut (re-encodes — slower, frame-accurate)</label>
@@ -348,7 +349,7 @@ const TOOLS = {
           <div class="field">
             <label class="label" for="opt-start">Start</label>
             <div class="time-input"><input id="opt-start" name="start" value="0:00.0" inputmode="decimal">
-            <button type="button" class="btn ghost" data-set="start" title="Use current player position">Set ⟵ player</button></div>
+            <button type="button" class="btn ghost" data-set="start" title="Use the current player position">${icon('crosshair')}Use player</button></div>
           </div>
           <div class="field">
             <label class="label" for="opt-dur">Length (seconds)</label>
@@ -448,23 +449,26 @@ function mount(root) {
   root.innerHTML = `
     <div class="drop" tabindex="0" role="button" aria-label="Choose a video file">
       <input type="file" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.3gp,.m4v,.ts,.mts" hidden>
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-      <p><strong>Drop a video here</strong> or <span class="linkish">choose a file</span></p>
-      <small>MP4, MOV, WebM, MKV, AVI… · stays on your device</small>
+      <span class="drop-icon">${icon('upload')}</span>
+      <p class="drop-title">Drop your video here</p>
+      <p class="drop-sub">or</p>
+      <span class="btn primary lg drop-btn">${icon(TOOL_ICONS[root.dataset.tool] || 'film')}Choose video</span>
+      <p class="drop-foot">${icon('lock')}MP4, MOV, WebM, MKV, AVI… · never leaves your device</p>
     </div>
     <div class="work" hidden>
       <div class="file-row">
+        <span class="file-icon">${icon('film')}</span>
         <div class="file-meta"><strong class="fname"></strong><span class="fdetails"></span></div>
-        <button type="button" class="btn ghost change">Change file</button>
+        <button type="button" class="btn ghost change">${icon('refresh')}Change</button>
       </div>
       <video class="preview" controls playsinline preload="metadata"></video>
       <form class="opts" novalidate>${tool.options(preset)}</form>
       <div class="actions">
-        <button type="button" class="btn primary go">${esc(buttonLabel)}</button>
+        <button type="button" class="btn primary lg go">${icon(TOOL_ICONS[root.dataset.tool] || 'zap')}${esc(buttonLabel)}</button>
       </div>
       <div class="progress" hidden>
         <div class="bar"><span></span></div>
-        <div class="progress-row"><span class="ptext">Starting…</span><button type="button" class="btn ghost cancel">Cancel</button></div>
+        <div class="progress-row"><span class="ptext">Starting…</span><button type="button" class="btn ghost cancel">${icon('x')}Cancel</button></div>
       </div>
       <div class="error" role="alert" hidden></div>
       <div class="result" hidden></div>
@@ -600,7 +604,8 @@ function mount(root) {
   }
 
   function showError(msg) {
-    errorBox.textContent = msg;
+    errorBox.innerHTML = `${icon('alert')}<span></span>`;
+    errorBox.lastChild.textContent = msg;
     errorBox.hidden = false;
   }
   function hideError() {
@@ -718,18 +723,21 @@ function mount(root) {
     resultURL = URL.createObjectURL(blob);
     const delta = file.size ? Math.round((1 - blob.size / file.size) * 100) : 0;
     const sizeNote =
-      delta > 0 ? `${fmtBytes(blob.size)} <span class="good">(${delta}% smaller)</span>` : `${fmtBytes(blob.size)}`;
+      delta > 0 ? `${fmtBytes(blob.size)} <span class="good">−${delta}%</span>` : `${fmtBytes(blob.size)}`;
     const preview = mime.startsWith('image/')
       ? `<img src="${resultURL}" alt="Result preview">`
       : mime.startsWith('audio/')
         ? `<audio controls src="${resultURL}"></audio>`
         : `<video controls playsinline src="${resultURL}"></video>`;
     resultBox.innerHTML = `
-      <div class="result-head">✅ <strong>Done!</strong> ${esc(name)} · ${sizeNote}</div>
+      <div class="result-head">
+        <span class="result-icon">${icon('check')}</span>
+        <div><strong>Your file is ready</strong><span class="result-meta">${esc(name)} · ${fmtBytes(file.size)} → ${sizeNote}</span></div>
+      </div>
       <div class="result-preview">${preview}</div>
       <div class="actions">
-        <a class="btn primary" href="${resultURL}" download="${esc(name)}">Download</a>
-        <button type="button" class="btn ghost another">Process another file</button>
+        <a class="btn primary lg" href="${resultURL}" download="${esc(name)}">${icon('download')}Download</a>
+        <button type="button" class="btn secondary lg another">${icon('refresh')}Process another file</button>
       </div>`;
     resultBox.hidden = false;
     $('.another', resultBox).addEventListener('click', () => input.click());

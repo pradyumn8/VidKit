@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE, PAGES, COMMON_FAQS } from '../config/site.mjs';
+import { icon, logoMark, TOOL_ICONS } from '../site/src/icons.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE_DIR = join(ROOT, 'site');
@@ -22,14 +23,19 @@ const write = (file, content) => {
 };
 
 const GROUPS = ['Compress', 'Convert', 'Edit'];
+// Kept capitalised when headings are turned into sentence case.
+const PROPER_NOUNS = new Set(['Discord', 'Gmail', 'Outlook', 'Telegram', 'Instagram', 'TikTok', 'YouTube', 'Slack']);
 
-function header() {
+function header(activeSlug) {
   const nav = PAGES.filter((p) => p.nav)
-    .map((p) => `<a href="/${p.slug}/">${esc(p.nav)}</a>`)
+    .map((p) => {
+      const active = activeSlug && (activeSlug === p.slug || bySlug[activeSlug]?.tool === p.tool);
+      return `<a href="/${p.slug}/"${active ? ' class="active" aria-current="page"' : ''}>${icon(TOOL_ICONS[p.tool])}<span>${esc(p.nav)}</span></a>`;
+    })
     .join('');
   return `<header class="site-header"><div class="wrap">
-  <a class="logo" href="/"><span class="logo-mark" aria-hidden="true">▶</span>${esc(SITE.name)}</a>
-  <nav class="nav">${nav}</nav>
+  <a class="logo" href="/" aria-label="${esc(SITE.name)} home">${logoMark(34)}<span>${esc(SITE.name)}</span></a>
+  <nav class="nav" aria-label="Tools">${nav}</nav>
 </div></header>`;
 }
 
@@ -39,13 +45,35 @@ function footer() {
       .map((p) => `<li><a href="/${p.slug}/">${esc(p.h1)}</a></li>`)
       .join('')}</ul></div>`
   ).join('');
+  const more = (SITE.moreToolkits || [])
+    .map((t) => `<li><a class="ext" href="${esc(t.url)}" target="_blank" rel="noopener">${icon(t.icon)}${esc(t.name)}${icon('external', 'ext-icon')}</a></li>`)
+    .join('');
+  const moreCol = more ? `<div><h3>More toolkits</h3><ul>${more}</ul></div>` : '';
   return `<footer class="site-footer"><div class="wrap">
-  <div class="footer-cols">${cols}</div>
-  <p class="footer-note">🔒 All processing happens in your browser with FFmpeg + WebAssembly. Files are never uploaded.<br>© ${new Date().getFullYear()} ${esc(SITE.name)}</p>
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <a class="logo" href="/">${logoMark(34)}<span>${esc(SITE.name)}</span></a>
+      <p>${esc(SITE.tagline)}. Powered by FFmpeg + WebAssembly — your files never leave your device.</p>
+      <p class="footer-pill">${icon('lock')} 100% client-side processing</p>
+    </div>
+    ${cols}
+    ${moreCol}
+  </div>
+  <p class="footer-note">© ${new Date().getFullYear()} ${esc(SITE.name)}. Free to use, no signup, no watermark.</p>
 </div></footer>`;
 }
 
-function layout({ title, description, path, body, schema = [] }) {
+const TRUST = [
+  ['shield', 'Private by design', 'Files are processed on your device and never uploaded.'],
+  ['zap', 'Fast & multi-threaded', 'FFmpeg runs at near-native speed using WebAssembly.'],
+  ['sparkles', 'No watermark', 'Clean output files — exactly what FFmpeg produces.'],
+  ['user', 'No signup', 'No account, no email, no daily limits.'],
+];
+const trustGrid = () =>
+  `<div class="features">${TRUST.map(([i, t, d]) => `<div class="feature"><span class="feature-icon">${icon(i)}</span><div><strong>${t}</strong><p>${d}</p></div></div>`).join('')}</div>`;
+const badges = (items) => `<ul class="badges">${items.map(([i, t]) => `<li>${icon(i)}${esc(t)}</li>`).join('')}</ul>`;
+
+function layout({ title, description, path, body, schema = [], slug }) {
   const url = `${BASE_URL}${path}`;
   return `<!doctype html>
 <html lang="en">
@@ -61,13 +89,13 @@ function layout({ title, description, path, body, schema = [] }) {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" content="#dc2626">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/src/styles.css">
 ${schema.map(jsonLd).join('\n')}
 </head>
 <body>
-${header()}
+${header(slug)}
 ${body}
 ${footer()}
 <script type="module" src="/src/app.js"></script>
@@ -79,6 +107,8 @@ ${footer()}
 function toolPage(p) {
   const faqs = [...p.faqs, ...COMMON_FAQS];
   const related = p.related.map((s) => bySlug[s]).filter(Boolean);
+  // "Compress Video to 8MB" -> "compress video to 8MB", "Video to GIF" -> "convert video to GIF"
+  const howTo = p.howTo || (/^Video to /.test(p.h1) ? `convert ${p.h1}` : p.h1).replace(/\b[A-Z][a-z]+\b/g, (w) => (PROPER_NOUNS.has(w) ? w : w.toLowerCase()));
   const steps = [
     'Choose or drop a video file — it opens instantly, nothing is uploaded.',
     'Adjust the settings if you like (the defaults are tuned for this page).',
@@ -87,21 +117,23 @@ function toolPage(p) {
 
   const body = `<main>
 <section class="hero"><div class="wrap narrow">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <span>${esc(p.h1)}</span></nav>
-  <h1>${esc(p.h1)}</h1>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span>${esc(p.group)}</span><span aria-hidden="true">/</span><span>${esc(p.h1)}</span></nav>
+  <div class="hero-title"><span class="hero-icon">${icon(TOOL_ICONS[p.tool])}</span><h1>${esc(p.h1)}</h1></div>
   <p class="lead">${esc(p.lead)}</p>
   <div id="tool" class="tool" data-tool="${p.tool}" data-preset="${esc(JSON.stringify(p.preset))}" data-button="${esc(p.button)}">
     <noscript><p class="error">This tool needs JavaScript enabled.</p></noscript>
   </div>
-  <ul class="badges"><li>🔒 No upload</li><li>✨ No watermark</li><li>⚡ No signup</li></ul>
+  ${badges([['lock', 'No upload'], ['sparkles', 'No watermark'], ['user', 'No signup'], ['infinity', 'No limits']])}
 </div></section>
 
 <section class="content"><div class="wrap narrow">
-  <h2>How to ${esc(p.h1.charAt(0).toLowerCase() + p.h1.slice(1))}</h2>
-  <ol class="steps">${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+  <h2>How to ${esc(howTo)}</h2>
+  <ol class="steps">${steps.map((s, i) => `<li><span class="step-icon">${icon(['upload', 'settings', 'download'][i])}</span><div><span class="step-num">Step ${i + 1}</span><p>${esc(s)}</p></div></li>`).join('')}</ol>
   ${p.sections.map(([h, html]) => `<h2>${esc(h)}</h2><p>${html}</p>`).join('\n  ')}
+  <h2>Why use ${esc(SITE.name)}</h2>
+  ${trustGrid()}
   <h2>Frequently asked questions</h2>
-  <div class="faq">${faqs.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
+  <div class="faq">${faqs.map(([q, a]) => `<details><summary>${esc(q)}${icon('plus', 'faq-toggle')}</summary><p>${esc(a)}</p></details>`).join('')}</div>
   <h2>Related tools</h2>
   <div class="cards">${related.map(card).join('')}</div>
 </div></section>
@@ -113,6 +145,7 @@ function toolPage(p) {
     description: p.description,
     path,
     body,
+    slug: p.slug,
     schema: [
       {
         '@context': 'https://schema.org',
@@ -128,7 +161,7 @@ function toolPage(p) {
       {
         '@context': 'https://schema.org',
         '@type': 'HowTo',
-        name: `How to ${p.h1.toLowerCase()}`,
+        name: `How to ${howTo}`,
         step: steps.map((text, i) => ({ '@type': 'HowToStep', position: i + 1, text })),
       },
       {
@@ -153,24 +186,35 @@ function toolPage(p) {
 }
 
 function card(p) {
-  return `<a class="card" href="/${p.slug}/"><strong>${esc(p.h1)}</strong><span>${esc(p.card)}</span></a>`;
+  return `<a class="card" href="/${p.slug}/"><span class="card-icon">${icon(TOOL_ICONS[p.tool])}</span><span class="card-body"><strong>${esc(p.h1)}</strong><span>${esc(p.card)}</span></span>${icon('arrow', 'card-arrow')}</a>`;
 }
 
 function homePage() {
   const groups = GROUPS.map(
-    (g) => `<h2>${g}</h2><div class="cards">${PAGES.filter((p) => p.group === g).map(card).join('')}</div>`
+    (g) => `<div class="group"><h2>${g}</h2><div class="cards">${PAGES.filter((p) => p.group === g).map(card).join('')}</div></div>`
   ).join('\n');
+  const quick = PAGES.filter((p) => p.nav)
+    .map((p) => `<a class="chip" href="/${p.slug}/">${icon(TOOL_ICONS[p.tool])}${esc(p.nav)}</a>`)
+    .join('');
   const body = `<main>
-<section class="hero home"><div class="wrap narrow">
-  <h1>${esc(SITE.tagline)}</h1>
+<section class="hero home"><div class="wrap">
+  <p class="eyebrow">${icon('lock')} 100% private · runs in your browser</p>
+  <h1>Edit videos <span class="grad">without uploading</span> them</h1>
   <p class="lead">${esc(SITE.description)}</p>
-  <ul class="badges"><li>🔒 Files never leave your device</li><li>✨ No watermark</li><li>⚡ No signup</li></ul>
+  <div class="hero-cta">
+    <a class="btn primary lg" href="/compress-video/">${icon('compress')}Compress a video</a>
+    <a class="btn secondary lg" href="#tools">Browse all tools${icon('arrow')}</a>
+  </div>
+  <div class="chips">${quick}</div>
 </div></section>
-<section class="content"><div class="wrap">
+<section class="content" id="tools"><div class="wrap">
 ${groups}
-  <div class="narrow">
-    <h2>Why browser-based?</h2>
-    <p>Most online video tools upload your file to a server, process it there and make you wait for a download. ${esc(SITE.name)} runs <strong>FFmpeg</strong> — the engine behind almost every video app — directly in your browser via WebAssembly. Your videos stay private, there is no upload queue, and there are no daily limits.</p>
+  <div class="why">
+    <div class="why-text">
+      <h2>Why browser-based?</h2>
+      <p>Most online video tools upload your file to a server, process it there and make you wait for a download. ${esc(SITE.name)} runs <strong>FFmpeg</strong> — the engine behind almost every video app — directly in your browser via WebAssembly. Your videos stay private, there is no upload queue, and there are no daily limits.</p>
+    </div>
+    ${trustGrid()}
   </div>
 </div></section>
 </main>`;

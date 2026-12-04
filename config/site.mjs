@@ -6,6 +6,11 @@ export const SITE = {
   tagline: 'Free video tools that run in your browser',
   description:
     'Compress, trim, convert and resize videos right in your browser. No uploads, no signup, no watermark — your files never leave your device.',
+  // Sister sites shown in the footer under "More toolkits".
+  moreToolkits: [
+    { name: 'Image Toolkit', url: 'https://img-toolkits.netlify.app/', icon: 'image' },
+    { name: 'PDF Toolkit', url: 'https://pdf-toolkiit.netlify.app/', icon: 'file' },
+  ],
 };
 
 // FAQs shown on every tool page (after the page-specific ones).
